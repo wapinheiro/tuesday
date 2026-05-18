@@ -1,0 +1,174 @@
+Questions
+Scope & priorities
+1) Phase 1 MVP — What must work end-to-end first: sync + triage only, or sync + triage + topic clustering + drafts + push to Gmail?
+A: The MVP must be sync + triage + topic clustering + drafts + push. Since my goal is a one-hour productivity window, the "Push to Drafts" loop is the primary value. Without it, I'm just reading mail in a different UI.
+2) Is project_overview.md the source of truth, or should the PDF (Tuesday_Email_Secretary_Specification.pdf) override anything if they differ?
+A: project_overview.md should be the source of truth
+
+Gmail & Workspace
+3) Single account? Only wagner@cs.byu.edu, or multiple inboxes later?
+A: Strictly single account (wagner@cs.byu.edu) for Phase 1.
+4) On sync, do you fetch unread only, or also read mail in active threads? Any label/folder filters (e.g. skip Promotions)?
+A: Fetch unread only. Once fetched, Tuesday should apply a Gmail label (e.g., Tuesday/Processed) so they don't appear in the next sync. Skip "Promotions" and "Social" tabs at the Gmail API level to save tokens.
+5) Push to Gmail — draft only, or send immediately? Apps Script as the only write path?
+A: Draft only. This is a non-negotiable safety guard. Apps Script is your only write path to stay within the BYU internal security boundary.
+
+Operational boundaries
+6) What are office hours (timezone, days, windows)? Block sync outside hours, or warn and allow override?
+A: Since you are in Provo (MDT), let's set a window (e.g., M-F, 8 AM – 5 PM). The app should warn and require an override button to sync outside these hours to reinforce the "Tuesday" philosophy.
+7) After triage, should Tuesday mark read/archive/label in Gmail, or only mirror state locally?
+A: Tuesday should label and archive in Gmail. This keeps my actual inbox "Zero" while the work stays live in my local app.
+
+AI & embeddings
+8) LLM provider — OpenAI, Anthropic, local (Ollama), or BYU-approved option? Any API keys / data residency rules?
+A: LLM Choice: Gemini 1.5 Flash & Pro. * Flash will handle the high-volume triage (categorizing 20+ emails at once).
+Pro will handle the high-reasoning drafting and interactive chat.
+Budgeting: Use my personal Google AI Studio API key.
+Security: My BYU emails are processed locally in Python and sent to the Gemini API. To ensure privacy, you must use the Pay-as-you-go tier (Vertex AI or AI Studio with "Data Improvement" toggled off) so the institutional data is not used for training.
+9) Same model for triage, summarization, drafting, and chat, or separate models per task?
+10) Topic naming — LLM-generated labels, or user-editable names when similarity is in the 0.70–0.84 band?
+A: LLM-generated initially, but user-editable in the 0.70–0.84 band. If I rename a topic, Tuesday should update the topic_description to reflect my naming choice.
+
+Topics & classification
+11) Who creates the first topic — fully automatic at ≥0.85, or seed topics manually?
+A: Fully automatic at ≥0.85. If no topic matches above 0.85, it becomes a "Candidate Topic" for me to confirm.
+12) Can one email belong to multiple topics, or strictly one topic_id?
+A: Strictly one topic_id per email. Multi-topic tagging is powerful but adds massive complexity to the UI and vector math.
+13) For Safe to Ignore, is classification rule-based (sender/subject patterns) plus LLM, or LLM-only?
+A: Hybrid. Use a simple Python list for "Always Ignore" senders (newsletters/logs) to save costs, then use the LLM for everything else.
+
+UX & session flow
+14) Is the one-hour session a first-class concept (timer, session log), or just a design principle?
+A: It should be a Session Log. When I finish, Tuesday should show a summary: "Today you processed 24 emails in 42 minutes. 5 drafts pushed." 
+15) When you Edit Draft then Push, does Tuesday store edit history locally for learning, or discard after push?
+A: Store Edit History locally. Comparing your final sent draft to the AI's version is the best data for future fine-tuning.
+16) Should the chat co-pilot have access to full email bodies in context, or summaries/chunks only?
+A: Provide the LLM with Summaries/Chunks of past emails, but the Full Body of the current active email.
+
+Technical & deployment
+17) Target platform — macOS only for you, or cross-platform from day one?
+A: macOS only for the prototype. Don't waste time on Windows/Linux UI scaling yet.
+18) Any preference for Python packaging (venv + README, Poetry, uv, Docker)?
+A: uv
+19) Apps Script — do you already have a Web App deployment pattern at BYU, or is that greenfield?
+A: Greenfield. I can provide the boilerplate .gs code for the Web App deployment.
+20) Secrets — OAuth for Gmail vs Apps Script handling all Google auth? Where do API keys live (env file, keychain)?
+A: .env file (locally ignored by git). Apps Script will handle Google Auth; you just need the Web App URL and a Secret Token to authorize the Python calls to it.
+
+Success criteria
+21) What would make Phase 1 “done” for you — e.g. “process 50 unread emails in one session with <5 mis-triages and acceptable drafts”?
+A: Successfully processing a "Sync" of 30+ emails where 100% of "Safe to Ignore" are correct, and "Act" drafts require <20% editing.
+22) Any non-goals for v1 (calendar integration, attachments, multi-language, mobile)?
+A: Calendar integration and attachments are strictly Phase 2. Tuesday is about the text and the intent.
+
+
+
+Follow-up questions
+Gmail lifecycle (most important)
+1. When do label + archive happen?
+You said Tuesday labels and archives to keep Gmail at zero. Is that:
+
+A) Immediately on ingest (every synced unread gets Tuesday/Processed + archived right away), or
+B) After you finish with an email in the UI (e.g. pushed draft / marked done / skimmed), or
+C) Different per bucket (e.g. Safe to Ignore on ingest, Act only after push)?
+This affects whether mail still in Act is visible in the normal Gmail inbox.
+A: A
+
+2. What does “Push to Gmail” create exactly?
+Draft-only is clear for safety. Should the Apps Script create:
+
+A reply draft in the thread (user opens Gmail and sends from there), or
+A draft in the Drafts folder, or
+Either is fine?
+The overview mentions replyAll() context — confirming thread-attached reply drafts vs standalone drafts.
+A: A reply draft in the thread. * Reason: I want to maintain the conversation history. Apps Script should use message.createDraftReplyAll() so when you open Gmail later to hit "Send," the context is already there.
+
+3. “Get Informed” — any Gmail write?
+For skim-only mail: archive + label with no draft, or leave in Gmail until you explicitly dismiss?
+A: Archive + Label only. No draft is created. If I decide it needs a reply later, I can manually move it to "Act" in the UI.
+
+Sync & threads
+4. Thread history on first sync?
+For an unread message in an existing thread, should Apps Script fetch:
+
+Only that unread message, or
+Full thread (for rolling summary / context panel)?
+A: Full thread context.
+Reason: The "rolling summary" and context panel need the back-and-forth history. Apps Script will fetch the last ~5-10 messages in the thread for any new unread email found.
+
+5. Who applies Tuesday/Processed?
+All Gmail mutations in Apps Script only (Python only calls your bridge), or can Python request “label this message id” per action?
+A: Apps Script only. Python will send a command like {"action": "archive_and_label", "message_id": "..."} to the bridge.
+
+Topics & embeddings
+6. Embeddings model?
+Triage/draft models are set (Flash/Pro). For sqlite-vec topic matching, do you want:
+Gemini embeddings (same API key), or
+Another provider?
+Embedding choice affects whether 0.85 / 0.70 thresholds stay as specified.
+A: Gemini Embeddings (text-embedding-004). * Reason: Since I have the budget and the API key, keeping everything in the Google AI Studio ecosystem ensures the vectors and the LLM "speak the same language."
+
+7. “Candidate Topic” UX
+When nothing scores ≥0.85, is the flow:
+New topic auto-created but flagged for confirm/rename, or
+Held in a Needs Classification queue until you pick/create a topic in chat?
+A: Option (B): Held in "Needs Classification". * Reason: Automatic creation can lead to "topic clutter." It’s better to have Tuesday ask: "I don't recognize this. Is it a new topic, or does it belong to [Existing Topic X]?"
+
+8. Q9 (models per task) — no numbered answer; I’m inferring from Q8: Flash = triage, Pro = drafting + chat. Where does thread/topic summarization run — Flash, Pro, or same as triage batch?
+A: Gemini 1.5 Flash. * Reason: Flash is more than capable of summarizing text and is much cheaper for the batch processing that happens during the sync.
+
+Session & UI
+9. Session boundaries
+Does a session start on Sync, on app launch, or via Start session? End via End session button, app quit, or idle timeout?
+A: A session starts on Sync and ends via an "End Session" button. The "End Session" button will generate the daily productivity report (e.g., "20 emails processed, 4 drafts pushed").
+
+10. Always-ignore list
+Format preference: YAML/JSON in repo, editable in Streamlit settings, or .env? Who seeds v1 (you provide initial senders)?
+A: YAML file in the repo. It’s easier to manage and version control. I will provide an initial "Seed" list of common academic/tech newsletters and logs for you to customize.
+
+Apps Script bridge
+11. Sync API shape
+One bridge call: GET unread batch → JSON, and separate POST push_draft? Any max batch size (e.g. 50) for the 30+ success test?
+A: Two separate calls. GET for the batch (Max 50) and POST for the drafts.
+
+12. Promotions/Social skip
+Exclude via Gmail search query in Apps Script (-category:promotions etc.), or filter after fetch?
+A: Exclude via search query in Apps Script (-category:promotions -category:social). This saves bandwidth and processing time.
+
+Office hours & env
+13. Days of week
+Overview env has start/end/timezone but not weekdays. Confirm Mon–Fri only (no weekend override except explicit button)?
+A: Mon–Fri only. Weekend syncs will require a "Weekend Override" checkbox in the UI.
+
+14. Timezone
+.env shows TIMEZONE="MST"; you described MDT in Provo. Use America/Denver (DST-aware) instead of fixed MST?
+A: America/Denver. This is the standard IANA name and correctly handles the switch between MST and MDT.
+
+Edit history & privacy
+15. Edit history in v1
+Store only for later analysis, or also inject diffs into Pro prompts (“user usually shortens greetings”) in Phase 1?
+A: Store for later analysis only. We won't implement "Few-shot learning" from my edits in Phase 1 to keep the prompt logic simple and stable.
+
+16. Gemini “data improvement off”
+Are you okay if Phase 1 docs include a short checklist (AI Studio settings screenshot / API header notes) so we don’t rely on memory at setup?
+A: Yes. I will include a PRIVACY.md file in the repo with screenshots and a checklist for the AI Studio "Data Improvement" toggle.
+
+
+Remaining follow-ups 
+
+1) Mark as read in Gmail? On ingest you archive + label. Should Apps Script also mark read, or leave unread until you send from Gmail?
+A: Mark as Read on ingest.
+Why: If the email is archived and labeled but left "Unread," my Gmail storage and mobile notification badges will still show a count. This creates "phantom anxiety." Tuesday should mark it read so that when you look at your phone, the Gmail app looks truly "Zeroed." You will know it’s handled because Tuesday has it under control locally.
+2) archive_and_label timing — Confirm: Python fires it right after each message is stored locally on sync (still “immediate on ingest,” but after GET returns), not after you click End Session?
+A: Fires immediately after the GET returns.
+Workflow: Python receives the batch of 50 → Python iterates and saves to local SQLite → Python immediately fires the POST back to Apps Script for each message ID to Archive/Label/Mark Read. This ensures that even if you crash mid-session, your Gmail state is already synced with what was successfully pulled into your local database.
+3) Get Informed → Act — When you promote in the UI, should Tuesday auto-trigger a Pro draft for that email, or only after you explicitly ask?
+A: Auto-trigger a Pro draft.
+UX: When I click "Promote to Act," Tuesday should assume I want a draft ready. It will trigger the Gemini 1.5 Pro pipeline in the background so that by the time I've finished reading the context panel, the draft is waiting for me.
+4) Needs Classification queue — Dedicated left-panel section, badge on rows, or right-panel chat only?
+A: Right-panel Chat + UI Badge.
+UX: In the left-panel table, the "Topic" column for those rows should show a yellow ⚠️ badge. When clicked, the right-panel context doesn't show a draft—it shows the Assistant Chat asking for the classification. This keeps the triage dashboard clean but highlights where your input is required.
+5) Gemini model IDs — Stick with gemini-1.5-flash / gemini-1.5-pro as written, or use whatever is current in AI Studio when we scaffold?
+A: Use the latest Stable Version Strings.
+
+IDs: gemini-1.5-flash and gemini-1.5-pro. We will use these identifiers in our config.py so you can easily update them as Google releases newer versions (e.g., gemini-1.5-pro-002) without hunting through the codebase.
